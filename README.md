@@ -584,6 +584,8 @@ If two secrets with the same ID match at the same folder level, the plugin uses 
 
 The tag also works on secrets in a [folder-level vault](#folder-scoped-credentials).
 
+The credentials page of a folder lists the secrets tagged for that folder in the store *Azure Key Vault (global vault)*. Users need the *View* credentials permission on the folder. Secrets tagged for a parent folder show in the store of that parent folder.
+
 The `azureKeyVault` step and `withAzureKeyvault` also check the tag. When a job outside the listed folders reads the secret, the step fails with `Secret <name> is not available to <job full name>`.
 With `version:` the step checks the tags of that version.
 
