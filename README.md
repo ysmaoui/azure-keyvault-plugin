@@ -555,6 +555,58 @@ az keyvault secret set --vault-name my-vault \
 
 With the System Property or Environment variable being set in this example, only the usernamePassword `testUserWithLabel` will be present in your Jenkins instance.
 
+#### Restricting a secret to folders
+
+Add the tag `jenkins-folder` to a secret to make it visible only to items in the listed folders and their sub-folders.
+Secrets without this tag stay visible everywhere.
+Jobs at the root level and the root credentials page never see a secret with this tag.
+
+```bash
+az keyvault secret set --vault-name my-vault \
+  --name team-a-vault-secret-id \
+  --value example \
+  --tags jenkinsID=vault-secret-id jenkins-folder=team-a,platform/team-b jenkins-label=myCustomLabel
+```
+
+The tag value is a comma separated list of folder paths:
+
+- Use the full path of the folder (for example `platform/team-b`), not its display name.
+- Paths are case-sensitive. The plugin trims spaces and removes leading and trailing `/`.
+- `team-a` matches `team-a` and `team-a/sub`, but not `team-ab`.
+- You can not list a folder whose name contains `,`.
+
+The plugin skips the secret and logs a warning when the tag lists no folder (`tag jenkins-folder lists no folder`), or when the secret also has `scope=system` (`SYSTEM scope can not be combined with tag jenkins-folder`).
+
+Several secrets can have the same `jenkinsID`. A job gets the secret with the most specific matching folder, and an untagged secret counts as the least specific.
+So one Jenkinsfile can use the same credential ID in every folder and get a different secret in each.
+If two secrets with the same ID match at the same folder level, the plugin uses the one with the lowest secret name and logs a warning:
+`Secrets <name1> and <name2> both provide credential ID <id> at the same folder level, using <name1>`.
+
+The tag also works on secrets in a [folder-level vault](#folder-scoped-credentials).
+
+The `azureKeyVault` step and `withAzureKeyvault` also check the tag. When a job outside the listed folders reads the secret, the step fails with `Secret <name> is not available to <job full name>`.
+With `version:` the step checks the tags of that version.
+
+Tags have limits. We measured these on a real vault:
+
+- A secret can have at most 15 tags. `az keyvault secret set` adds a `file-encoding` tag, so 14 are left.
+- A tag name and a tag value can each have at most 256 characters. The [Microsoft documentation](https://learn.microsoft.com/en-us/azure/key-vault/secrets/about-secrets) says 512, but the service rejects 257 characters with HTTP 400 `BadParameter`.
+
+So one tag holds about 10 folder paths of 25 characters. If you need more, create one secret per folder with the same `jenkinsID`, or tag a common parent folder.
+
+Security notes:
+
+- Whoever can write tags decides who can read the secret. Give write access to secrets in Key Vault only to administrators.
+- A folder path is a name. If you delete a folder and someone creates a new folder with the same name, the new folder gets the secrets. Remove the folder from the tag when you delete the folder.
+- When you rename or move a folder, its jobs lose access until you update the tag.
+- Sub-folders inherit access. A folder administrator can create sub-folders and jobs that see the secrets.
+- Tags belong to each secret version. If you rotate a secret with `az keyvault secret set` without `--tags`, the new version has no `jenkins-folder` tag and becomes visible everywhere. Always pass all tags. Also use the [label selector](#secret-labels): such a rotation then also drops `jenkins-label`, and the plugin skips the secret.
+- The plugin reads secrets referenced by `passphrase-id` or `password-id`, and Configuration as Code `${name}` references, by name. It does not check their own `jenkins-folder` tag.
+- Create the credential for the global vault with SYSTEM scope (`AZURE_KEYVAULT_SP_SCOPE=SYSTEM`), so jobs can not use it to read the vault directly.
+- The tag is not an Azure permission. Any identity with read access to the vault can read all secrets.
+
+Tag changes reach Jenkins when the cache refreshes (every 10 minutes), or at once with *Reload cache*.
+
 #### Jenkins Credential ID, Description and Scope
 
 The ID, description and scope of credentials can be specified with tags on the Azure Key Vault secret. The ID is specified with the tag "jenkinsID" and appears in the Jenkins credentials UI in the "ID" column. This is the credentials ID parameter used in `withCredentials()` calls. The description is specified with the tag "description" and appears in the Jenkins credentials UI in the "Name" column. The scope is specified with the tag "scope" and can be set to "system" or "global". By default the scope will be set to global.
