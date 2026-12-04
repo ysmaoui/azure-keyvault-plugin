@@ -142,7 +142,7 @@ class AzureCredentialsProviderTest {
         return ExtensionList.lookupSingleton(AzureCredentialsProvider.class);
     }
 
-    private static String resolvedThroughCredentialsProvider(Item item, String id) {
+    static String resolvedThroughCredentialsProvider(Item item, String id) {
         StringCredentials byId = CredentialsProvider.findCredentialByIdInItem(id, StringCredentials.class, item, ACL.SYSTEM2, List.of());
         StringCredentials first = CredentialsMatchers.firstOrNull(
                 CredentialsProvider.lookupCredentialsInItem(StringCredentials.class, item, ACL.SYSTEM2, List.of()),
