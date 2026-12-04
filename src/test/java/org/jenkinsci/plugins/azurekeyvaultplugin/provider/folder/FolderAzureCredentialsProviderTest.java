@@ -179,6 +179,30 @@ class FolderAzureCredentialsProviderTest {
     }
 
     @Test
+    void folderTagLimitsSecretsOfAFolderVault(JenkinsRule j) throws Exception {
+        vaults.put(PARENT_VAULT, List.of(
+                scoped(secret(CredentialsScope.GLOBAL, "child-only", "child-value"), "parent/child"),
+                scoped(secret(CredentialsScope.GLOBAL, "outside", "outside-value"), "elsewhere"),
+                global(secret(CredentialsScope.GLOBAL, "untagged", "untagged-value"))));
+        Folder parent = folderWithVault(j.jenkins, "parent", PARENT_VAULT);
+        Folder child = parent.createProject(Folder.class, "child");
+        FreeStyleProject inChild = child.createProject(FreeStyleProject.class, "job");
+        FreeStyleProject inParent = parent.createProject(FreeStyleProject.class, "job");
+        FreeStyleProject inOther = parent.createProject(Folder.class, "other").createProject(FreeStyleProject.class, "job");
+        FreeStyleProject inElsewhere = j.jenkins.createProject(Folder.class, "elsewhere").createProject(FreeStyleProject.class, "job");
+
+        assertThat(secretOf(inChild, "child-only"), is("child-value"));
+        assertThat(secretOf(child, "child-only"), is("child-value"));
+        assertThat(secretOf(inParent, "child-only"), nullValue());
+        assertThat(secretOf(inOther, "child-only"), nullValue());
+        for (Item item : List.of(inChild, inParent, inOther, inElsewhere)) {
+            assertThat(secretOf(item, "outside"), nullValue());
+        }
+        assertThat(storeOf(parent).getCredentials(Domain.global()).stream().map(c -> ((IdCredentials) c).getId()).toList(),
+                containsInAnyOrder("untagged"));
+    }
+
+    @Test
     void azureCredentialsAreNeverLookedUpInTheVault(JenkinsRule j) throws Exception {
         Folder folder = folderWithVault(j.jenkins, "folder", PARENT_VAULT);
 
@@ -355,6 +379,10 @@ class FolderAzureCredentialsProviderTest {
 
     private static VaultCredential global(IdCredentials credential) {
         return new VaultCredential(credential, List.of(), credential.getId());
+    }
+
+    private static VaultCredential scoped(IdCredentials credential, String... folders) {
+        return new VaultCredential(credential, List.of(folders), credential.getId());
     }
 
     private static IdCredentials secret(CredentialsScope scope, String id, String value) {

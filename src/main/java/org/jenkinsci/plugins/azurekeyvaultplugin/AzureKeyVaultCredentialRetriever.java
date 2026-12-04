@@ -6,7 +6,6 @@ import com.azure.identity.ManagedIdentityCredentialBuilder;
 import com.azure.security.keyvault.secrets.SecretClient;
 import com.azure.security.keyvault.secrets.models.KeyVaultSecret;
 import com.cloudbees.plugins.credentials.CredentialsProvider;
-import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.microsoft.azure.util.AzureBaseCredentials;
 import com.microsoft.azure.util.AzureCredentials;
 import com.microsoft.azure.util.AzureImdsCredentials;
@@ -14,8 +13,6 @@ import edu.umd.cs.findbugs.annotations.CheckForNull;
 import hudson.model.Item;
 import hudson.model.Run;
 import io.jenkins.plugins.azuresdk.HttpClientRetriever;
-import java.util.List;
-import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.apache.commons.lang3.StringUtils;
@@ -74,24 +71,10 @@ public class AzureKeyVaultCredentialRetriever {
         }
     }
 
-    static void requireAvailableTo(KeyVaultSecret secret, String name, Item item) {
-        if (!isAvailableTo(secret.getProperties().getTags(), item)) {
-            throw new AzureKeyVaultException(format("Secret %s is not available to %s", name, item.getFullName()));
+    static void requireAvailableTo(KeyVaultSecret secret, Item item) {
+        if (!FolderScope.visibleTo(secret.getProperties().getTags(), FolderScope.contextPath(item))) {
+            throw new AzureKeyVaultException(format("Secret %s is not available to %s", secret.getName(), item.getFullName()));
         }
-    }
-
-    private static boolean isAvailableTo(@CheckForNull Map<String, String> tags, Item item) {
-        List<String> folders;
-        try {
-            folders = FolderScope.foldersOf(tags == null ? Map.of() : tags, CredentialsScope.GLOBAL);
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
-        if (folders.isEmpty()) {
-            return true;
-        }
-        String path = FolderScope.contextPath(item);
-        return path != null && folders.stream().anyMatch(folder -> path.equals(folder) || path.startsWith(folder + "/"));
     }
 
 }

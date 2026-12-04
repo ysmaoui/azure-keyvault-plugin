@@ -39,7 +39,6 @@ class AzureKeyVaultStepTest {
         AzureKeyVaultStep.ExecutionImpl.secretFetcher = (client, secret) -> vault.get(secret.getName());
         secret("untagged", "untagged-value", Map.of());
         secret("team-a-secret", "team-a-value", Map.of(FolderScope.TAG, "team-a"));
-        secret("empty-tag", "empty-tag-value", Map.of(FolderScope.TAG, " , "));
     }
 
     @AfterEach
@@ -80,18 +79,6 @@ class AzureKeyVaultStepTest {
         WorkflowRun run = j.buildAndAssertStatus(Result.FAILURE, job);
         j.assertLogContains("Secret team-a-secret is not available to team-ab/job", run);
         j.assertLogNotContains("team-a-value", run);
-    }
-
-    @Test
-    void stepRefusesFolderScopedSecretAtRoot(JenkinsRule j) throws Exception {
-        WorkflowJob job = pipeline(j, j.jenkins, "azureKeyVault", "team-a-secret");
-        j.assertLogContains("Secret team-a-secret is not available to job", j.buildAndAssertStatus(Result.FAILURE, job));
-    }
-
-    @Test
-    void stepRefusesSecretWithEmptyFolderTag(JenkinsRule j) throws Exception {
-        WorkflowJob job = pipeline(j, j.createFolder("team-a"), "azureKeyVault", "empty-tag");
-        j.assertLogContains("Secret empty-tag is not available to team-a/job", j.buildAndAssertStatus(Result.FAILURE, job));
     }
 
     @Test

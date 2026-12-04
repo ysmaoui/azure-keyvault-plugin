@@ -187,7 +187,7 @@ public class AzureKeyVaultStep extends Step {
         private KeyVaultSecret getSecret(SecretClient client, AzureKeyVaultSecret secret, Item job) {
             KeyVaultSecret bundle = secretFetcher.apply(client, secret);
             if (bundle != null) {
-                requireAvailableTo(bundle, secret.getName(), job);
+                requireAvailableTo(bundle, job);
             }
             return bundle;
         }

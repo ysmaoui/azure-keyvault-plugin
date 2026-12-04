@@ -11,7 +11,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.ToIntFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -85,17 +84,32 @@ public final class FolderScope {
     @NonNull
     public static Map<String, IdCredentials> visibleIn(
             @NonNull List<VaultCredential> all, @CheckForNull String contextPath, boolean includeSystem) {
-        return resolve(all, candidate -> !includeSystem && candidate.credential().getScope() == CredentialsScope.SYSTEM
-                ? NOT_VISIBLE
-                : matchLength(candidate.folders(), contextPath));
+        Map<String, Match> chosen = new HashMap<>();
+        for (VaultCredential candidate : all) {
+            if (!includeSystem && candidate.credential().getScope() == CredentialsScope.SYSTEM) {
+                continue;
+            }
+            int length = matchLength(candidate.folders(), contextPath);
+            if (length != NOT_VISIBLE) {
+                chosen.merge(candidate.credential().getId(), new Match(length, candidate), FolderScope::moreSpecific);
+            }
+        }
+        return chosen.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().credential().credential()));
     }
 
     /**
-     * @return every credential by ID, as if no secret had the {@value #TAG} tag
+     * @param contextPath see {@link #contextPath(ModelObject)}
+     * @return whether a secret with these tags is visible in the context, {@code false} if its {@value #TAG} tag is invalid
      */
-    @NonNull
-    public static Map<String, IdCredentials> ignoringFolders(@NonNull List<VaultCredential> all) {
-        return resolve(all, candidate -> 0);
+    public static boolean visibleTo(@CheckForNull Map<String, String> tags, @CheckForNull String contextPath) {
+        List<String> folders;
+        try {
+            folders = foldersOf(tags == null ? Map.of() : tags, CredentialsScope.GLOBAL);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        return matchLength(folders, contextPath) != NOT_VISIBLE;
     }
 
     /**
@@ -137,18 +151,6 @@ public final class FolderScope {
             }
         }
         return longest;
-    }
-
-    private static Map<String, IdCredentials> resolve(List<VaultCredential> all, ToIntFunction<VaultCredential> matchLength) {
-        Map<String, Match> chosen = new HashMap<>();
-        for (VaultCredential candidate : all) {
-            int length = matchLength.applyAsInt(candidate);
-            if (length != NOT_VISIBLE) {
-                chosen.merge(candidate.credential().getId(), new Match(length, candidate), FolderScope::moreSpecific);
-            }
-        }
-        return chosen.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().credential().credential()));
     }
 
     private static Match moreSpecific(Match a, Match b) {

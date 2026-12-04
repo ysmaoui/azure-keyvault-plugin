@@ -7,7 +7,6 @@ import hudson.util.Secret;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -152,10 +151,16 @@ class FolderScopeTest {
     }
 
     @Test
-    void ignoringFoldersReturnsScopedSecrets() {
-        List<VaultCredential> all = List.of(global("global", "g"), scoped("scoped", "s", "team-a"));
+    void visibleToMatchesTagsAgainstTheContext() {
+        Map<String, String> scoped = Map.of(FolderScope.TAG, "team-a");
 
-        assertThat(FolderScope.ignoringFolders(all).keySet(), is(Set.of("global", "scoped")));
+        assertThat(FolderScope.visibleTo(scoped, "team-a"), is(true));
+        assertThat(FolderScope.visibleTo(scoped, "team-a/sub"), is(true));
+        assertThat(FolderScope.visibleTo(scoped, "team-ab"), is(false));
+        assertThat(FolderScope.visibleTo(scoped, null), is(false));
+        assertThat(FolderScope.visibleTo(Map.of(), null), is(true));
+        assertThat(FolderScope.visibleTo(null, null), is(true));
+        assertThat(FolderScope.visibleTo(Map.of(FolderScope.TAG, " , "), "team-a"), is(false));
     }
 
     @Test
