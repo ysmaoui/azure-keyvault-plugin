@@ -44,7 +44,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.jenkinsci.Symbol;
 import org.jenkinsci.plugins.azurekeyvaultplugin.AzureKeyVaultUtil;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.BaseAzureKeyVaultCredentialsProvider;
+import org.jenkinsci.plugins.azurekeyvaultplugin.provider.FolderScope;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.KeyVaultCredentialsLoader;
+import org.jenkinsci.plugins.azurekeyvaultplugin.provider.VaultCredential;
 import org.jenkinsci.plugins.variant.OptionalExtension;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
@@ -73,7 +75,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
      * they don't need a real Key Vault.
      */
     @VisibleForTesting
-    static BiFunction<AzureBaseCredentials, VaultKey, Map<String, IdCredentials>> vaultLoader = (credential, key) ->
+    static BiFunction<AzureBaseCredentials, VaultKey, List<VaultCredential>> vaultLoader = (credential, key) ->
             KeyVaultCredentialsLoader.load(createClient(credential, key.keyVaultURL()), key.keyVaultURL());
 
     private final LoadingCache<VaultKey, Map<String, IdCredentials>> cache = newCacheBuilder(1000L)
@@ -258,7 +260,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
             if (folder == null) {
                 return Collections.emptyMap();
             }
-            return vaultLoader.apply(resolveAzureCredential(folder, key.credentialID()), key);
+            return FolderScope.ignoringFolders(vaultLoader.apply(resolveAzureCredential(folder, key.credentialID()), key));
         }
     }
 

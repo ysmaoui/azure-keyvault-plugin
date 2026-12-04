@@ -29,7 +29,9 @@ import jenkins.model.GlobalConfiguration;
 import jenkins.model.Jenkins;
 import org.apache.commons.lang3.StringUtils;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.BaseAzureKeyVaultCredentialsProvider;
+import org.jenkinsci.plugins.azurekeyvaultplugin.provider.FolderScope;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.KeyVaultCredentialsLoader;
+import org.jenkinsci.plugins.azurekeyvaultplugin.provider.VaultCredential;
 import org.kohsuke.accmod.Restricted;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
 import org.springframework.security.core.Authentication;
@@ -47,7 +49,7 @@ public class AzureCredentialsProvider extends BaseAzureKeyVaultCredentialsProvid
     @VisibleForTesting
     @Restricted(NoExternalUse.class)
     @SuppressFBWarnings(value = "MS_SHOULD_BE_FINAL", justification = "replaced in tests")
-    public static BiFunction<String, String, Map<String, IdCredentials>> vaultLoader = (credentialID, keyVaultURL) ->
+    public static BiFunction<String, String, List<VaultCredential>> vaultLoader = (credentialID, keyVaultURL) ->
             KeyVaultCredentialsLoader.load(SecretClientCache.get(credentialID, keyVaultURL), keyVaultURL);
 
     private final AzureCredentialsStore store = new AzureCredentialsStore(this);
@@ -175,7 +177,7 @@ public class AzureCredentialsProvider extends BaseAzureKeyVaultCredentialsProvid
         if (keyVaultURL == null) {
             return Collections.emptyMap();
         }
-        return vaultLoader.apply(credentialID, keyVaultURL);
+        return FolderScope.ignoringFolders(vaultLoader.apply(credentialID, keyVaultURL));
     }
 
     @Override

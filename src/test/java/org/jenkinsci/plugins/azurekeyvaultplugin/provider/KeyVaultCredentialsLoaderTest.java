@@ -24,4 +24,5 @@ class KeyVaultCredentialsLoaderTest {
         String certificateItemName = KeyVaultCredentialsLoader.getSecretName("https://myvault.vault.azure.net/certificates/mycertificate");
         assertEquals("mycertificate", certificateItemName);
     }
+
 }
