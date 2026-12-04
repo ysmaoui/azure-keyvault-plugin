@@ -104,9 +104,11 @@ class FolderScopeTest {
     }
 
     @Test
-    void tieKeepsLowestSecretNameAndWarns() {
+    void tieKeepsLowestSecretNameAndWarnsOnlyWhenAsked() {
         VaultCredential a = new VaultCredential(credential("id", "a"), List.of("team-a"), "secret-a");
-        VaultCredential b = new VaultCredential(credential("id", "b"), List.of("team-a"), "secret-b");
+        VaultCredential b = new VaultCredential(credential("id", "b"), List.of("team-a", "team-b"), "secret-b");
+        VaultCredential otherFolder = new VaultCredential(credential("id", "c"), List.of("team-c"), "secret-c");
+        VaultCredential global = new VaultCredential(credential("id", "g"), List.of(), "secret-g");
         List<LogRecord> warnings = new ArrayList<>();
         Handler handler = new Handler() {
             @Override
@@ -129,11 +131,14 @@ class FolderScopeTest {
         try {
             assertThat(valueIn(List.of(a, b), "team-a", "id"), is("a"));
             assertThat(valueIn(List.of(b, a), "team-a", "id"), is("a"));
-            assertThat(FolderScope.ignoringFolders(List.of(b, a)).get("id"), is(a.credential()));
+            assertThat(warnings, empty());
+
+            FolderScope.warnAboutTies(List.of(b, otherFolder, global, a));
         } finally {
             logger.removeHandler(handler);
         }
-        assertThat(warnings.size(), is(3));
+        assertThat(warnings.size(), is(1));
+        assertThat(warnings.get(0).getParameters()[0], is("secret-a"));
     }
 
     @Test

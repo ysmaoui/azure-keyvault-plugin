@@ -1,14 +1,12 @@
 package org.jenkinsci.plugins.azurekeyvaultplugin.provider;
 
 import com.cloudbees.plugins.credentials.CredentialsProvider;
-import com.cloudbees.plugins.credentials.common.IdCredentials;
 import com.github.benmanes.caffeine.cache.CacheLoader;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.microsoft.azure.util.AzureBaseCredentials;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import java.time.Duration;
-import java.util.Collections;
-import java.util.Map;
+import java.util.List;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -46,22 +44,28 @@ public abstract class BaseAzureKeyVaultCredentialsProvider extends CredentialsPr
      *     rather than replacing them with none.</li>
      * </ul>
      */
-    protected static <K> CacheLoader<K, Map<String, IdCredentials>> credentialsLoader(
-            Function<K, Map<String, IdCredentials>> fetch) {
+    protected static <K> CacheLoader<K, List<VaultCredential>> credentialsLoader(
+            Function<K, List<VaultCredential>> fetch) {
         return new CacheLoader<>() {
             @Override
-            public Map<String, IdCredentials> load(@NonNull K key) {
+            public List<VaultCredential> load(@NonNull K key) {
                 try {
-                    return fetch.apply(key);
+                    return fetchChecked(key);
                 } catch (RuntimeException e) {
                     LOG.log(Level.WARNING, "Error retrieving secrets from Azure KeyVault: " + e.getMessage(), e);
-                    return Collections.emptyMap();
+                    return List.of();
                 }
             }
 
             @Override
-            public Map<String, IdCredentials> reload(@NonNull K key, @NonNull Map<String, IdCredentials> oldValue) {
-                return fetch.apply(key);
+            public List<VaultCredential> reload(@NonNull K key, @NonNull List<VaultCredential> oldValue) {
+                return fetchChecked(key);
+            }
+
+            private List<VaultCredential> fetchChecked(K key) {
+                List<VaultCredential> credentials = List.copyOf(fetch.apply(key));
+                FolderScope.warnAboutTies(credentials);
+                return credentials;
             }
         };
     }

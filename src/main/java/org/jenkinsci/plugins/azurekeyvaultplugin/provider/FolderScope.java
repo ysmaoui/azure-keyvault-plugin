@@ -98,6 +98,32 @@ public final class FolderScope {
         return resolve(all, candidate -> 0);
     }
 
+    /**
+     * Logs each pair of secrets that provide the same credential ID at the same folder level, where the lowest
+     * secret name wins. Meant to run once per load, as lookups resolve ties without a warning.
+     */
+    public static void warnAboutTies(@NonNull List<VaultCredential> all) {
+        for (int i = 0; i < all.size(); i++) {
+            VaultCredential a = all.get(i);
+            for (VaultCredential b : all.subList(i + 1, all.size())) {
+                if (a.credential().getId().equals(b.credential().getId()) && sameLevel(a.folders(), b.folders())) {
+                    VaultCredential winner = lowerSecretName(a, b);
+                    VaultCredential loser = winner == a ? b : a;
+                    LOG.log(Level.WARNING, "Secrets {0} and {1} both provide credential ID {2} at the same folder level, using {0}",
+                            new Object[] {winner.secretName(), loser.secretName(), winner.credential().getId()});
+                }
+            }
+        }
+    }
+
+    private static boolean sameLevel(List<String> a, List<String> b) {
+        return a.isEmpty() ? b.isEmpty() : a.stream().anyMatch(b::contains);
+    }
+
+    private static VaultCredential lowerSecretName(VaultCredential a, VaultCredential b) {
+        return a.secretName().compareTo(b.secretName()) <= 0 ? a : b;
+    }
+
     private static int matchLength(List<String> folders, @CheckForNull String contextPath) {
         if (folders.isEmpty()) {
             return 0;
@@ -129,11 +155,7 @@ public final class FolderScope {
         if (a.length() != b.length()) {
             return a.length() > b.length() ? a : b;
         }
-        Match winner = a.credential().secretName().compareTo(b.credential().secretName()) <= 0 ? a : b;
-        Match loser = winner == a ? b : a;
-        LOG.log(Level.WARNING, "Secrets {0} and {1} both provide credential ID {2} at the same folder level, using {0}",
-                new Object[] {winner.credential().secretName(), loser.credential().secretName(), winner.credential().credential().getId()});
-        return winner;
+        return lowerSecretName(a.credential(), b.credential()) == a.credential() ? a : b;
     }
 
     private record Match(int length, VaultCredential credential) {

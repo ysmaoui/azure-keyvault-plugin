@@ -78,7 +78,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
     static BiFunction<AzureBaseCredentials, VaultKey, List<VaultCredential>> vaultLoader = (credential, key) ->
             KeyVaultCredentialsLoader.load(createClient(credential, key.keyVaultURL()), key.keyVaultURL());
 
-    private final LoadingCache<VaultKey, Map<String, IdCredentials>> cache = newCacheBuilder(1000L)
+    private final LoadingCache<VaultKey, List<VaultCredential>> cache = newCacheBuilder(1000L)
             .build(credentialsLoader(FolderAzureCredentialsProvider::fetchCredentials));
 
     /**
@@ -242,8 +242,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
             return Collections.emptyMap();
         }
         try {
-            Map<String, IdCredentials> credentials = cache.get(new VaultKey(folder.getFullName(), keyVaultURL, property.getCredentialID()));
-            return credentials == null ? Collections.emptyMap() : credentials;
+            return FolderScope.ignoringFolders(cache.get(new VaultKey(folder.getFullName(), keyVaultURL, property.getCredentialID())));
         } catch (RuntimeException e) {
             LOG.log(Level.WARNING, "Error retrieving secrets from Azure KeyVault for folder " + folder.getFullName() + ": " + e.getMessage(), e);
             return Collections.emptyMap();
@@ -253,14 +252,14 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
     /**
      * Failures are thrown, see {@link #credentialsLoader} for how the cache handles them.
      */
-    private static Map<String, IdCredentials> fetchCredentials(VaultKey key) {
+    private static List<VaultCredential> fetchCredentials(VaultKey key) {
         // refreshes run on a background thread, which can't see the folder without this
         try (ACLContext ignored = ACL.as2(ACL.SYSTEM2)) {
             AbstractFolder<?> folder = Jenkins.get().getItemByFullName(key.folderFullName(), AbstractFolder.class);
             if (folder == null) {
-                return Collections.emptyMap();
+                return List.of();
             }
-            return FolderScope.ignoringFolders(vaultLoader.apply(resolveAzureCredential(folder, key.credentialID()), key));
+            return vaultLoader.apply(resolveAzureCredential(folder, key.credentialID()), key);
         }
     }
 
