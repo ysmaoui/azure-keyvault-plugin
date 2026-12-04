@@ -5,11 +5,8 @@ import com.cloudbees.hudson.plugins.folder.AbstractFolder;
 import com.cloudbees.hudson.plugins.folder.AbstractFolderProperty;
 import com.cloudbees.hudson.plugins.folder.AbstractFolderPropertyDescriptor;
 import com.cloudbees.plugins.credentials.Credentials;
-import com.cloudbees.plugins.credentials.CredentialsProvider;
 import com.cloudbees.plugins.credentials.CredentialsStore;
-import com.cloudbees.plugins.credentials.CredentialsStoreAction;
 import com.cloudbees.plugins.credentials.common.IdCredentials;
-import com.cloudbees.plugins.credentials.domains.Domain;
 import com.cloudbees.plugins.credentials.domains.DomainRequirement;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import com.google.common.annotations.VisibleForTesting;
@@ -26,7 +23,6 @@ import hudson.model.ModelObject;
 import hudson.model.listeners.ItemListener;
 import hudson.security.ACL;
 import hudson.security.ACLContext;
-import hudson.security.Permission;
 import hudson.util.FormValidation;
 import hudson.util.ListBoxModel;
 import java.util.ArrayList;
@@ -45,12 +41,12 @@ import org.jenkinsci.plugins.azurekeyvaultplugin.AzureKeyVaultUtil;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.BaseAzureKeyVaultCredentialsProvider;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.FolderScope;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.KeyVaultCredentialsLoader;
+import org.jenkinsci.plugins.azurekeyvaultplugin.provider.ReadOnlyAzureCredentialsStore;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.VaultCredential;
 import org.jenkinsci.plugins.variant.OptionalExtension;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.QueryParameter;
-import org.kohsuke.stapler.export.ExportedBean;
 import org.kohsuke.stapler.verb.POST;
 import org.springframework.security.core.Authentication;
 
@@ -298,18 +294,11 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
 
         private final String url;
         private final String credentialID;
-        private transient FolderAzureCredentialsStore store;
 
         @DataBoundConstructor
         public FolderAzureKeyVaultCredentialsProperty(String url, String credentialID) {
             this.url = url;
             this.credentialID = credentialID;
-            this.store = new FolderAzureCredentialsStore();
-        }
-
-        protected Object readResolve() {
-            store = new FolderAzureCredentialsStore();
-            return this;
         }
 
         public String getUrl() {
@@ -321,7 +310,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
         }
 
         public CredentialsStore getStore() {
-            return store;
+            return new FolderAzureCredentialsStore(owner);
         }
 
         @OptionalExtension(requirePlugins = "cloudbees-folder")
@@ -385,95 +374,13 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
                 return FormValidation.ok("Cache reloaded");
             }
         }
-
-        private class FolderAzureCredentialsStore extends CredentialsStore {
-
-            private final FolderAzureCredentialsStoreAction action = new FolderAzureCredentialsStoreAction(this);
-
-            FolderAzureCredentialsStore() {
-                super(FolderAzureCredentialsProvider.class);
-            }
-
-            @NonNull
-            @Override
-            public ModelObject getContext() {
-                return owner;
-            }
-
-            /**
-             * Credentials are managed in Key Vault, so only viewing them is ever permitted.
-             */
-            @Override
-            public boolean hasPermission2(@NonNull Authentication authentication, @NonNull Permission permission) {
-                return CredentialsProvider.VIEW.equals(permission)
-                        && owner.getACL().hasPermission2(authentication, permission);
-            }
-
-            @NonNull
-            @Override
-            public List<Credentials> getCredentials(@NonNull Domain domain) {
-                if (Domain.global().equals(domain) && hasPermission(CredentialsProvider.VIEW)) {
-                    return new ArrayList<>(FolderAzureCredentialsProvider.get()
-                            .getVaultCredentials(owner, FolderScope.contextPath(owner)).values());
-                }
-                return Collections.emptyList();
-            }
-
-            @Override
-            public boolean addCredentials(@NonNull Domain domain, @NonNull Credentials credentials) {
-                throw new UnsupportedOperationException(
-                        "Jenkins may not add credentials to Azure Key Vault");
-            }
-
-            @Override
-            public boolean removeCredentials(@NonNull Domain domain, @NonNull Credentials credentials) {
-                throw new UnsupportedOperationException(
-                        "Jenkins may not remove credentials in Azure Key Vault");
-            }
-
-            @Override
-            public boolean updateCredentials(@NonNull Domain domain, @NonNull Credentials credentials,
-                                             @NonNull Credentials credentials1) {
-                throw new UnsupportedOperationException(
-                        "Jenkins may not update credentials in Azure Key Vault");
-            }
-
-            @Nullable
-            @Override
-            public CredentialsStoreAction getStoreAction() {
-                return action;
-            }
-        }
     }
 
-    /**
-     * Expose the store. The icons are registered by the global store's action.
-     */
-    @ExportedBean
-    public static final class FolderAzureCredentialsStoreAction extends CredentialsStoreAction {
-
-        private final CredentialsStore store;
-
-        private FolderAzureCredentialsStoreAction(CredentialsStore store) {
-            this.store = store;
-        }
-
-        @Override
-        @NonNull
-        public CredentialsStore getStore() {
-            return store;
-        }
-
-        @Override
-        public String getIconClassName() {
-            return isVisible()
-                    ? "icon-azure-key-vault-credentials-store"
-                    : null;
-        }
-
-        @Override
-        public String getDisplayName() {
-            return "Azure Key Vault";
+    private static final class FolderAzureCredentialsStore extends ReadOnlyAzureCredentialsStore {
+        FolderAzureCredentialsStore(AbstractFolder<?> folder) {
+            super(FolderAzureCredentialsProvider.class, folder,
+                    () -> List.copyOf(get().getVaultCredentials(folder, FolderScope.contextPath(folder)).values()),
+                    "Azure Key Vault");
         }
     }
 }

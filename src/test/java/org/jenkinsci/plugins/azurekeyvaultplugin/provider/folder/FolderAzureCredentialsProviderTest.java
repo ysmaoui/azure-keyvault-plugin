@@ -13,6 +13,7 @@ import com.cloudbees.plugins.credentials.common.StandardUsernamePasswordCredenti
 import com.cloudbees.plugins.credentials.domains.Domain;
 import com.microsoft.azure.util.AzureBaseCredentials;
 import com.microsoft.azure.util.AzureImdsCredentials;
+import hudson.ExtensionList;
 import hudson.model.FreeStyleProject;
 import hudson.model.Item;
 import hudson.model.ItemGroup;
@@ -46,9 +47,11 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
@@ -133,6 +136,30 @@ class FolderAzureCredentialsProviderTest {
 
         assertThat(resolvedThroughCredentialsProvider(inFolder, "shared"), is("from-parent"));
         assertThat(resolvedThroughCredentialsProvider(atRoot, "shared"), is("from-global"));
+    }
+
+    @Test
+    void folderPageShowsGlobalVaultStoreNextToFolderVaultStore(JenkinsRule j) throws Exception {
+        AzureCredentialsProvider.vaultLoader = (credentialID, keyVaultURL) ->
+                List.of(scoped(secret(CredentialsScope.GLOBAL, "global-scoped", "g"), "folder"));
+        AzureKeyVaultGlobalConfiguration global = AzureKeyVaultGlobalConfiguration.get();
+        global.setCredentialID(AZURE_CREDENTIAL_ID);
+        global.setKeyVaultURL("https://global.vault.azure.net/");
+        Folder folder = folderWithVault(j.jenkins, "folder", PARENT_VAULT);
+        String folderVaultUrl = "credentials/store/" + storeOf(folder).getStoreAction().getUrlName() + "/";
+        String globalVaultUrl = "credentials/store/"
+                + ExtensionList.lookupSingleton(AzureCredentialsProvider.class).getStore(folder).getStoreAction().getUrlName() + "/";
+        assertThat(globalVaultUrl, not(folderVaultUrl));
+
+        try (JenkinsRule.WebClient wc = j.createWebClient()) {
+            String folderPage = wc.getPage(folder, "credentials/").getWebResponse().getContentAsString();
+            assertThat(folderPage, containsString(folderVaultUrl));
+            assertThat(folderPage, containsString(globalVaultUrl));
+            assertThat(wc.getPage(folder, folderVaultUrl).asNormalizedText(), containsString("Azure Key Vault"));
+            assertThat(wc.getPage(folder, folderVaultUrl + "domain/_/").asNormalizedText(), containsString("parent-only"));
+            assertThat(wc.getPage(folder, globalVaultUrl).asNormalizedText(), containsString("Azure Key Vault (global vault)"));
+            assertThat(wc.getPage(folder, globalVaultUrl + "domain/_/").asNormalizedText(), containsString("global-scoped"));
+        }
     }
 
     @Test

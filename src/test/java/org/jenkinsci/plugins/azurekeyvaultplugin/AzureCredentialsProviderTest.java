@@ -5,12 +5,15 @@ import com.cloudbees.plugins.credentials.Credentials;
 import com.cloudbees.plugins.credentials.CredentialsMatchers;
 import com.cloudbees.plugins.credentials.CredentialsProvider;
 import com.cloudbees.plugins.credentials.CredentialsScope;
+import com.cloudbees.plugins.credentials.CredentialsStore;
 import com.cloudbees.plugins.credentials.common.IdCredentials;
 import com.cloudbees.plugins.credentials.domains.Domain;
 import hudson.ExtensionList;
 import hudson.model.FreeStyleProject;
 import hudson.model.Item;
+import hudson.model.User;
 import hudson.security.ACL;
+import hudson.security.ACLContext;
 import hudson.util.Secret;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -25,7 +28,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
+import org.jvnet.hudson.test.MockAuthorizationStrategy;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
+import org.springframework.security.core.Authentication;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -79,6 +84,54 @@ class AzureCredentialsProviderTest {
         List<Credentials> listed = provider().getStore(j.jenkins).getCredentials(Domain.global());
 
         assertThat(listed.stream().map(c -> ((IdCredentials) c).getId()).toList(), containsInAnyOrder("global"));
+    }
+
+    @Test
+    void folderStoreListsSecretsTaggedForTheFolder(JenkinsRule j) throws Exception {
+        configureVault(
+                global("global", "g"),
+                global("shared", "global"),
+                scoped("shared", "org", "org"),
+                scoped("org-secret", "o", "org"),
+                scoped("org-secret", "a", "org/team-a"),
+                scoped("team-a-secret", "a", "org/team-a"));
+        Folder org = j.jenkins.createProject(Folder.class, "org");
+        Folder teamA = org.createProject(Folder.class, "team-a");
+        Folder teamB = org.createProject(Folder.class, "team-b");
+        Folder other = j.jenkins.createProject(Folder.class, "other");
+        AzureCredentialsProvider provider = provider();
+
+        assertThat(listedIds(provider.getStore(org)), containsInAnyOrder("org-secret", "shared"));
+        assertThat(listedIds(provider.getStore(teamA)), containsInAnyOrder("org-secret", "team-a-secret"));
+        assertThat(provider.getStore(teamB), nullValue());
+        assertThat(provider.getStore(other), nullValue());
+        assertThat(listedIds(provider.getStore(j.jenkins)), containsInAnyOrder("global", "shared"));
+        assertThat(provider.getStore(teamA).hasPermission2(ACL.SYSTEM2, CredentialsProvider.CREATE), is(false));
+    }
+
+    @Test
+    void folderStoreChecksTheFolderPermissions(JenkinsRule j) throws Exception {
+        configureVault(scoped("scoped", "s", "team-a"));
+        Folder teamA = j.jenkins.createProject(Folder.class, "team-a");
+        j.jenkins.setSecurityRealm(j.createDummySecurityRealm());
+        j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
+                .grant(Jenkins.READ).everywhere().to("viewer", "reader")
+                .grant(Item.READ, CredentialsProvider.VIEW).onItems(teamA).to("viewer")
+                .grant(Item.READ).onItems(teamA).to("reader"));
+        CredentialsStore store = provider().getStore(teamA);
+
+        Authentication viewer = User.getById("viewer", true).impersonate2();
+        assertThat(store.hasPermission2(viewer, CredentialsProvider.VIEW), is(true));
+        assertThat(provider().getStore(j.jenkins).hasPermission2(viewer, CredentialsProvider.VIEW), is(false));
+        try (ACLContext ignored = ACL.as2(viewer)) {
+            assertThat(listedIds(store), containsInAnyOrder("scoped"));
+        }
+
+        Authentication reader = User.getById("reader", true).impersonate2();
+        assertThat(store.hasPermission2(reader, CredentialsProvider.VIEW), is(false));
+        try (ACLContext ignored = ACL.as2(reader)) {
+            assertThat(listedIds(store), empty());
+        }
     }
 
     @Test
@@ -149,6 +202,10 @@ class AzureCredentialsProviderTest {
                 CredentialsMatchers.withId(id));
         assertThat("lookup by id and the first listed should agree for " + id, first, is(byId));
         return byId == null ? null : byId.getSecret().getPlainText();
+    }
+
+    private static List<String> listedIds(CredentialsStore store) {
+        return store.getCredentials(Domain.global()).stream().map(c -> ((IdCredentials) c).getId()).toList();
     }
 
     private static VaultCredential global(String id, String value) {
