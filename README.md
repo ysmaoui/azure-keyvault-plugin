@@ -601,7 +601,13 @@ For untagged secrets with the same ID, the last secret that Key Vault lists wins
 When Jenkins fetches a secret value, it compares the `jenkins-folder` tag of the newest version with the tag it has cached. If they differ, Jenkins refuses to return the value until the cache refreshes. This also happens when you add a folder to the tag.
 The cache refreshes every 10 minutes, or at once with *Reload cache*.
 
-The `azureKeyVault` step and `withAzureKeyvault` do not check the tag. A job that can use the credential of the vault can read any secret with them.
+The `azureKeyVault` step and `withAzureKeyvault` also check the tag. When a job outside the listed folders reads the secret, the step fails with `Secret <name> is not available to <job full name>`.
+The step checks the tag in every vault it reads, also in a folder-level vault.
+With `version:` the step checks the tags of that version and of the latest version. The job must match both. The latest version holds the current folder list, so an old version without the tag does not bypass it.
+The latest version must also be readable. If the latest version is disabled, the read fails.
+
+The step check is best-effort. The real protection is that jobs can not use the identity of the vault.
+A job with its own Azure identity that can read the vault can read any secret with Azure tools, for example `az keyvault secret show`.
 
 Jobs can not use SYSTEM credentials. So if you give the global vault credential SYSTEM scope (`AZURE_KEYVAULT_SP_SCOPE=SYSTEM`, see the security notes below), `azureKeyVault` calls without `credentialID` and `withAzureKeyvault` calls without `credentialIDOverride` fail.
 In these pipelines, use `withCredentials` with the credential ID of the secret instead.
