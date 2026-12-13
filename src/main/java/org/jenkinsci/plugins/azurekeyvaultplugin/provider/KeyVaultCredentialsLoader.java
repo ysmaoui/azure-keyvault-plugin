@@ -17,6 +17,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.jenkinsci.plugins.azurekeyvaultplugin.AzureKeyVaultException;
 import org.jenkinsci.plugins.azurekeyvaultplugin.credentials.AzureKeyVaultCredentialsAdapter;
 import org.jenkinsci.plugins.azurekeyvaultplugin.credentials.AzureKeyVaultSecretContext;
+import org.kohsuke.accmod.Restricted;
+import org.kohsuke.accmod.restrictions.NoExternalUse;
 
 /**
  * Turns the secrets in a Key Vault into Jenkins credentials, shared by the global and folder providers.
@@ -36,6 +38,7 @@ public final class KeyVaultCredentialsLoader {
      *
      * @param keyVaultURL the vault URL, with a trailing slash (see {@link #normalizeKeyVaultURL(String)})
      */
+    @Restricted(NoExternalUse.class)
     public static List<VaultCredential> load(SecretClient client, String keyVaultURL) {
         String configuredLabelSelector = extractLabelSelector();
         List<VaultCredential> credentials = new ArrayList<>();

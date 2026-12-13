@@ -116,7 +116,7 @@ class FolderScopeTest {
         });
         assertThat(warnings, empty());
 
-        warnings = warningsDuring(() -> FolderScope.warnAboutTies(List.of(b, otherFolder, global, a)));
+        warnings = warningsDuring(() -> FolderScope.warnAboutTies(VaultIndex.of(List.of(b, otherFolder, global, a))));
         assertThat(warnings.size(), is(1));
         assertThat(warnings.get(0).getParameters()[0], is("secret-a"));
     }
@@ -129,7 +129,7 @@ class FolderScopeTest {
         assertThat(valueIn(List.of(a, b), null, "id"), is("b"));
         assertThat(valueIn(List.of(b, a), null, "id"), is("a"));
         assertThat(valueIn(List.of(b, a), "team-a", "id"), is("a"));
-        assertThat(warningsDuring(() -> FolderScope.warnAboutTies(List.of(a, b))), empty());
+        assertThat(warningsDuring(() -> FolderScope.warnAboutTies(VaultIndex.of(List.of(a, b)))), empty());
     }
 
     private static List<LogRecord> warningsDuring(Runnable action) {

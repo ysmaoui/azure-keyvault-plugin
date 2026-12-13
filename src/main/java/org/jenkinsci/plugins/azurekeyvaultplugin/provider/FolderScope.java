@@ -141,15 +141,18 @@ public final class FolderScope {
      * Logs each pair of tagged secrets that provide the same credential ID at the same folder level, see
      * {@link #tieWinner}. Meant to run once per load, as lookups resolve ties without a warning.
      */
-    public static void warnAboutTies(@NonNull List<VaultCredential> all) {
-        for (int i = 0; i < all.size(); i++) {
-            VaultCredential a = all.get(i);
-            for (VaultCredential b : all.subList(i + 1, all.size())) {
-                if (a.credential().getId().equals(b.credential().getId()) && sharesFolder(a.folders(), b.folders())) {
-                    VaultCredential winner = tieWinner(a, b);
-                    VaultCredential loser = winner == a ? b : a;
-                    LOG.log(Level.WARNING, "Secrets {0} and {1} both provide credential ID {2} at the same folder level, using {0}",
-                            new Object[] {winner.secretName(), loser.secretName(), winner.credential().getId()});
+    public static void warnAboutTies(@NonNull VaultIndex vault) {
+        for (String id : vault.ids()) {
+            List<VaultCredential> candidates = vault.candidates(id);
+            for (int i = 0; i < candidates.size(); i++) {
+                VaultCredential a = candidates.get(i);
+                for (VaultCredential b : candidates.subList(i + 1, candidates.size())) {
+                    if (sharesFolder(a.folders(), b.folders())) {
+                        VaultCredential winner = tieWinner(a, b);
+                        VaultCredential loser = winner == a ? b : a;
+                        LOG.log(Level.WARNING, "Secrets {0} and {1} both provide credential ID {2} at the same folder level, using {0}",
+                                new Object[] {winner.secretName(), loser.secretName(), id});
+                    }
                 }
             }
         }

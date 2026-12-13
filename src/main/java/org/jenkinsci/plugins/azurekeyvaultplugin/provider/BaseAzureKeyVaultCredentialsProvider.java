@@ -64,7 +64,7 @@ public abstract class BaseAzureKeyVaultCredentialsProvider extends CredentialsPr
 
             private VaultIndex fetchChecked(K key) {
                 VaultIndex credentials = VaultIndex.of(fetch.apply(key));
-                FolderScope.warnAboutTies(credentials.all());
+                FolderScope.warnAboutTies(credentials);
                 return credentials;
             }
         };
