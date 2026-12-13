@@ -13,6 +13,8 @@ import hudson.security.Permission;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Supplier;
+import org.kohsuke.accmod.Restricted;
+import org.kohsuke.accmod.restrictions.NoExternalUse;
 import org.kohsuke.stapler.export.ExportedBean;
 import org.springframework.security.core.Authentication;
 
@@ -23,6 +25,7 @@ import org.springframework.security.core.Authentication;
  * The credentials plugin derives a store's URL from the outermost class of the store, so each subclass needs a
  * different outermost class to keep the URLs of stores on the same folder apart.
  */
+@Restricted(NoExternalUse.class)
 public abstract class ReadOnlyAzureCredentialsStore extends CredentialsStore {
     private final Item context;
     private final Supplier<List<? extends Credentials>> credentials;
@@ -88,6 +91,7 @@ public abstract class ReadOnlyAzureCredentialsStore extends CredentialsStore {
     /**
      * Expose the store. The icons are registered by the global store's action.
      */
+    @Restricted(NoExternalUse.class)
     @ExportedBean
     public static final class ReadOnlyAzureCredentialsStoreAction extends CredentialsStoreAction {
 

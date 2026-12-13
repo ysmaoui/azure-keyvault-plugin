@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import org.kohsuke.accmod.Restricted;
+import org.kohsuke.accmod.restrictions.NoExternalUse;
 
 /**
  * Decides which vault credentials a context sees, based on the {@value #TAG} tag of their secrets.
@@ -22,6 +24,7 @@ import java.util.stream.Collectors;
  * visible everywhere. When several visible secrets share a credential ID, the one with the longest matching folder
  * wins, so a folder can override a global credential.
  */
+@Restricted(NoExternalUse.class)
 public final class FolderScope {
     private static final Logger LOG = Logger.getLogger(FolderScope.class.getName());
 
