@@ -121,7 +121,7 @@ public final class KeyVaultCredentialsLoader {
             }
             AzureKeyVaultSecretContext context = new AzureKeyVaultSecretContext(
                     scope, jenkinsID, description, secretName, tags,
-                    new KeyVaultSecretRetriever(client, id),
+                    new KeyVaultSecretRetriever(client, id, scope, folders),
                     name -> new KeyVaultSecretRetriever(client, keyVaultURL + "secrets/" + name)
             );
             IdCredentials credential = adapter.adapt(context);
