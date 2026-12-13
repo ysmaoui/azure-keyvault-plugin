@@ -151,6 +151,15 @@ class AzureCredentialsProviderTest {
     }
 
     @Test
+    void lastListedUntaggedSecretWinsForTheSameId(JenkinsRule j) throws Exception {
+        configureVault(global("shared", "first"), global("shared", "later"));
+
+        assertThat(resolvedThroughCredentialsProvider(j.createFreeStyleProject("job"), "shared"), is("later"));
+        assertThat(provider().getCredentialByIdInItemGroup("shared", StringCredentials.class, j.jenkins, ACL.SYSTEM2, List.of()),
+                is(vault.get(1).credential()));
+    }
+
+    @Test
     void systemScopedSecretsAreVisibleOnlyToJenkins(JenkinsRule j) throws Exception {
         configureVault(new VaultCredential(
                 new AzureSecretStringCredentials(CredentialsScope.SYSTEM, "system", "", () -> Secret.fromString("s")),

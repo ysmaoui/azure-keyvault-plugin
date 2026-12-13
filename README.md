@@ -579,8 +579,9 @@ The plugin skips the secret and logs a warning when the tag lists no folder (`ta
 
 Several secrets can have the same `jenkinsID`. A job gets the secret with the most specific matching folder, and an untagged secret counts as the least specific.
 So one Jenkinsfile can use the same credential ID in every folder and get a different secret in each.
-If two secrets with the same ID match at the same folder level, the plugin uses the one with the lowest secret name and logs a warning:
+If two tagged secrets with the same ID match at the same folder level, the plugin uses the one with the lowest secret name and logs a warning:
 `Secrets <name1> and <name2> both provide credential ID <id> at the same folder level, using <name1>`.
+For untagged secrets with the same ID, the last secret that Key Vault lists wins, and the plugin logs no warning.
 
 The tag also works on secrets in a [folder-level vault](#folder-scoped-credentials).
 

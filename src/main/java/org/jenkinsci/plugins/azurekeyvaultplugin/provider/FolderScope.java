@@ -116,15 +116,15 @@ public final class FolderScope {
     }
 
     /**
-     * Logs each pair of secrets that provide the same credential ID at the same folder level, where the lowest
-     * secret name wins. Meant to run once per load, as lookups resolve ties without a warning.
+     * Logs each pair of tagged secrets that provide the same credential ID at the same folder level, see
+     * {@link #tieWinner}. Meant to run once per load, as lookups resolve ties without a warning.
      */
     public static void warnAboutTies(@NonNull List<VaultCredential> all) {
         for (int i = 0; i < all.size(); i++) {
             VaultCredential a = all.get(i);
             for (VaultCredential b : all.subList(i + 1, all.size())) {
-                if (a.credential().getId().equals(b.credential().getId()) && sameLevel(a.folders(), b.folders())) {
-                    VaultCredential winner = lowerSecretName(a, b);
+                if (a.credential().getId().equals(b.credential().getId()) && sharesFolder(a.folders(), b.folders())) {
+                    VaultCredential winner = tieWinner(a, b);
                     VaultCredential loser = winner == a ? b : a;
                     LOG.log(Level.WARNING, "Secrets {0} and {1} both provide credential ID {2} at the same folder level, using {0}",
                             new Object[] {winner.secretName(), loser.secretName(), winner.credential().getId()});
@@ -133,12 +133,19 @@ public final class FolderScope {
         }
     }
 
-    private static boolean sameLevel(List<String> a, List<String> b) {
-        return a.isEmpty() ? b.isEmpty() : a.stream().anyMatch(b::contains);
+    private static boolean sharesFolder(List<String> a, List<String> b) {
+        return a.stream().anyMatch(b::contains);
     }
 
-    private static VaultCredential lowerSecretName(VaultCredential a, VaultCredential b) {
-        return a.secretName().compareTo(b.secretName()) <= 0 ? a : b;
+    /**
+     * For untagged secrets the last listed secret wins. For tagged secrets the lowest secret name wins, so the
+     * result does not depend on the listing order.
+     */
+    private static VaultCredential tieWinner(VaultCredential earlier, VaultCredential later) {
+        if (earlier.folders().isEmpty() && later.folders().isEmpty()) {
+            return later;
+        }
+        return earlier.secretName().compareTo(later.secretName()) <= 0 ? earlier : later;
     }
 
     private static int matchLength(List<String> folders, @CheckForNull String contextPath) {
@@ -156,11 +163,14 @@ public final class FolderScope {
         return longest;
     }
 
+    /**
+     * @param a the match from earlier in the list, as {@link Map#merge} passes the existing value first
+     */
     private static Match moreSpecific(Match a, Match b) {
         if (a.length() != b.length()) {
             return a.length() > b.length() ? a : b;
         }
-        return lowerSecretName(a.credential(), b.credential()) == a.credential() ? a : b;
+        return tieWinner(a.credential(), b.credential()) == a.credential() ? a : b;
     }
 
     private record Match(int length, VaultCredential credential) {
