@@ -188,6 +188,13 @@ public class AzureKeyVaultStep extends Step {
             KeyVaultSecret bundle = secretFetcher.apply(client, secret);
             if (bundle != null) {
                 requireAvailableTo(bundle, job);
+                if (StringUtils.isNotEmpty(secret.getVersion())) {
+                    // Tags belong to each version. The latest version holds the current folder policy,
+                    // so an old untagged version must not bypass it.
+                    KeyVaultSecret latest = secretFetcher.apply(client,
+                            new AzureKeyVaultSecret(secret.getSecretType(), secret.getName(), secret.getEnvVariable()));
+                    requireAvailableTo(requireNonNull(latest, "latest version of " + secret.getName()), job);
+                }
             }
             return bundle;
         }

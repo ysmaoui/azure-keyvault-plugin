@@ -36,7 +36,7 @@ class AzureKeyVaultStepTest {
     @BeforeEach
     void setUp() {
         originalFetcher = AzureKeyVaultStep.ExecutionImpl.secretFetcher;
-        AzureKeyVaultStep.ExecutionImpl.secretFetcher = (client, secret) -> vault.get(secret.getName());
+        AzureKeyVaultStep.ExecutionImpl.secretFetcher = (client, secret) -> vault.get(key(secret.getName(), secret.getVersion()));
         secret("untagged", "untagged-value", Map.of());
         secret("team-a-secret", "team-a-value", Map.of(FolderScope.TAG, "team-a"));
     }
@@ -99,18 +99,48 @@ class AzureKeyVaultStepTest {
                 pipeline(j, j.createFolder("team-a"), "withAzureKeyvault", "team-a-secret")));
     }
 
+    @Test
+    void stepWithOldVersionChecksTagsOfLatestVersion(JenkinsRule j) throws Exception {
+        secret("rotated", "v1", "old-value", Map.of());
+        secret("rotated", null, "new-longer-value", Map.of(FolderScope.TAG, "team-a"));
+
+        WorkflowRun run = j.buildAndAssertStatus(Result.FAILURE,
+                pipeline(j, j.createFolder("team-b"), "azureKeyVault", "rotated", "v1"));
+        j.assertLogContains("Secret rotated is not available to team-b/job", run);
+        j.assertLogNotContains("old-value", run);
+
+        j.assertLogContains("length=9", j.buildAndAssertSuccess(
+                pipeline(j, j.createFolder("team-a"), "azureKeyVault", "rotated", "v1")));
+    }
+
     private void secret(String name, String value, Map<String, String> tags) {
+        secret(name, null, value, tags);
+    }
+
+    private void secret(String name, String version, String value, Map<String, String> tags) {
         KeyVaultSecret secret = new KeyVaultSecret(name, value);
         secret.getProperties().setTags(tags);
-        vault.put(name, secret);
+        vault.put(key(name, version), secret);
+    }
+
+    private static String key(String name, String version) {
+        return version == null || version.isEmpty() ? name : name + "/" + version;
     }
 
     private static WorkflowJob pipeline(JenkinsRule j, ItemGroup<?> parent, String step, String secretName) throws Exception {
+        return pipeline(j, parent, step, secretName, null);
+    }
+
+    private static WorkflowJob pipeline(JenkinsRule j, ItemGroup<?> parent, String step, String secretName, String version)
+            throws Exception {
         SystemCredentialsProvider.getInstance().getCredentials().add(
                 new AzureImdsCredentials(CredentialsScope.GLOBAL, AZURE_CREDENTIAL_ID, "msi"));
         String options = step.equals("azureKeyVault")
                 ? "credentialID: '%s', keyVaultURL: '%s', secrets: [[envVariable: 'S', name: '%s', secretType: 'Secret']]"
                 : "credentialIDOverride: '%s', keyVaultURLOverride: '%s', azureKeyVaultSecrets: [[envVariable: 'S', name: '%s', secretType: 'Secret']]";
+        if (version != null) {
+            options = options.replace("secretType: 'Secret'", "secretType: 'Secret', version: '" + version + "'");
+        }
         WorkflowJob job = parent instanceof MockFolder folder
                 ? folder.createProject(WorkflowJob.class, "job")
                 : j.createProject(WorkflowJob.class, "job");

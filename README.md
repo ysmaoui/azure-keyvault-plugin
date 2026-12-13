@@ -587,7 +587,14 @@ The tag also works on secrets in a [folder-level vault](#folder-scoped-credentia
 The credentials page of a folder lists the secrets tagged for that folder in the store *Azure Key Vault (global vault)*. Users need the *View* credentials permission on the folder. Secrets tagged for a parent folder show in the store of that parent folder.
 
 The `azureKeyVault` step and `withAzureKeyvault` also check the tag. When a job outside the listed folders reads the secret, the step fails with `Secret <name> is not available to <job full name>`.
-With `version:` the step checks the tags of that version.
+With `version:` the step checks the tags of that version and of the latest version. The job must match both. The latest version holds the current folder list, so an old version without the tag does not bypass it.
+The latest version must also be readable. If the latest version is disabled, the read fails.
+
+This check is best-effort. The real protection is that jobs can not use the identity of the vault.
+A job with its own Azure identity that can read the vault can read any secret with Azure tools, for example `az keyvault secret show`.
+
+Jobs can not use SYSTEM credentials. So if you give the global vault credential SYSTEM scope (`AZURE_KEYVAULT_SP_SCOPE=SYSTEM`, see the security notes below), `azureKeyVault` calls without `credentialID` and `withAzureKeyvault` calls without `credentialIDOverride` fail.
+In these pipelines, use `withCredentials` with the credential ID of the secret instead.
 
 Tags have limits. We measured these on a real vault:
 
