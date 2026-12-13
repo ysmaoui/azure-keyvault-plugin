@@ -165,10 +165,7 @@ public class AzureCredentialsProvider extends BaseAzureKeyVaultCredentialsProvid
         if (keyVaultURL == null) {
             return List.of();
         }
-        List<VaultCredential> credentials = vaultLoader.apply(credentialID, keyVaultURL);
-        // only the global vault applies the tag, so only its ties are resolved by secret name
-        FolderScope.warnAboutTies(VaultIndex.of(credentials));
-        return credentials;
+        return vaultLoader.apply(credentialID, keyVaultURL);
     }
 
     /**

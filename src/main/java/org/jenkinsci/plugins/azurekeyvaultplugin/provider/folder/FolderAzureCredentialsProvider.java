@@ -5,7 +5,6 @@ import com.cloudbees.hudson.plugins.folder.AbstractFolder;
 import com.cloudbees.hudson.plugins.folder.AbstractFolderProperty;
 import com.cloudbees.hudson.plugins.folder.AbstractFolderPropertyDescriptor;
 import com.cloudbees.plugins.credentials.Credentials;
-import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.CredentialsStore;
 import com.cloudbees.plugins.credentials.common.IdCredentials;
 import com.cloudbees.plugins.credentials.domains.DomainRequirement;
@@ -29,9 +28,7 @@ import hudson.util.ListBoxModel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.logging.Level;
@@ -59,7 +56,8 @@ import org.springframework.security.core.Authentication;
  * Lookups walk from the requesting context up through its parent folders. When the same credential ID is
  * defined in more than one folder the nearest folder wins, matching the folder credentials provider in
  * {@code cloudbees-folder}. Secrets tagged with the {@code SYSTEM} scope are ignored, as there is no
- * Jenkins-internal context inside a folder for them to be used in. The {@value FolderScope#TAG} tag has no effect here.
+ * Jenkins-internal context inside a folder for them to be used in. The {@value FolderScope#TAG} tag limits a secret
+ * to the folders it lists, matched against the requesting context as in the global vault.
  * <p>
  * The provider is ordered before {@link org.jenkinsci.plugins.azurekeyvaultplugin.AzureCredentialsProvider}, so a
  * folder's vault also wins over the global vault when both define the same ID.
@@ -122,10 +120,11 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
             return Collections.emptyList();
         }
 
+        String contextPath = FolderScope.contextPath(itemGroup);
         List<C> result = new ArrayList<>();
         Set<String> ids = new HashSet<>();
         for (AbstractFolder<?> folder : foldersOf(itemGroup)) {
-            for (IdCredentials credential : getFolderCredentials(folder)) {
+            for (IdCredentials credential : FolderScope.visibleIn(vaultOf(folder), contextPath, false).values()) {
                 // nearer folders are visited first, so they win when an ID is defined more than once
                 if (type.isInstance(credential) && ids.add(credential.getId())) {
                     result.add(type.cast(credential));
@@ -157,10 +156,11 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
             return null;
         }
 
+        String contextPath = FolderScope.contextPath(itemGroup);
         for (AbstractFolder<?> folder : foldersOf(itemGroup)) {
-            IdCredentials credential = getVaultCredentials(folder).get(id);
+            IdCredentials credential = FolderScope.resolve(vaultOf(folder).candidates(id), contextPath, false);
             // a definition of another type doesn't hide one further up, matching getCredentialsInItemGroup
-            if (type.isInstance(credential) && credential.getScope() != CredentialsScope.SYSTEM) {
+            if (type.isInstance(credential)) {
                 return type.cast(credential);
             }
         }
@@ -209,35 +209,6 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
             itemGroup = item.getParent();
         }
         return folders;
-    }
-
-    /**
-     * @return the credentials from the vault configured on this folder that items in it can use
-     */
-    @NonNull
-    List<IdCredentials> getFolderCredentials(@NonNull AbstractFolder<?> folder) {
-        List<IdCredentials> credentials = new ArrayList<>();
-        for (IdCredentials credential : getVaultCredentials(folder).values()) {
-            if (credential.getScope() == CredentialsScope.SYSTEM) {
-                LOG.log(Level.FINEST, "{0} in folder {1} has SYSTEM scope which is not supported in folders. Ignoring credential",
-                        new Object[] {credential.getId(), folder.getFullName()});
-            } else {
-                credentials.add(credential);
-            }
-        }
-        return credentials;
-    }
-
-    /**
-     * @return the credentials of the vault configured on this folder by ID, the last listed secret wins an ID
-     */
-    @NonNull
-    private Map<String, IdCredentials> getVaultCredentials(@NonNull AbstractFolder<?> folder) {
-        Map<String, IdCredentials> credentials = new LinkedHashMap<>();
-        for (VaultCredential candidate : vaultOf(folder).all()) {
-            credentials.put(candidate.credential().getId(), candidate.credential());
-        }
-        return credentials;
     }
 
     /**
@@ -406,7 +377,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
     private static final class FolderAzureCredentialsStore extends ReadOnlyAzureCredentialsStore {
         FolderAzureCredentialsStore(AbstractFolder<?> folder) {
             super(FolderAzureCredentialsProvider.class, folder,
-                    () -> get().getFolderCredentials(folder),
+                    () -> List.copyOf(FolderScope.visibleIn(get().vaultOf(folder), FolderScope.contextPath(folder), false).values()),
                     "Azure Key Vault");
         }
     }
