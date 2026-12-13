@@ -14,20 +14,20 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class BaseAzureKeyVaultCredentialsProviderTest {
 
-    private static final CacheLoader<String, List<VaultCredential>> FAILING =
+    private static final CacheLoader<String, VaultIndex> FAILING =
             BaseAzureKeyVaultCredentialsProvider.credentialsLoader(key -> {
                 throw new IllegalStateException("vault unavailable");
             });
 
     @Test
     void failedFirstLoadLoadsNoCredentials() throws Exception {
-        assertThat(FAILING.load("key"), is(empty()));
+        assertThat(FAILING.load("key").all(), is(empty()));
     }
 
     @Test
     void failedRefreshIsRethrownSoTheCacheKeepsTheOldCredentials() {
-        List<VaultCredential> old = List.of(new VaultCredential(
-                new AzureSecretStringCredentials(CredentialsScope.GLOBAL, "id", "", () -> Secret.fromString("value")), List.of(), "id"));
+        VaultIndex old = VaultIndex.of(List.of(new VaultCredential(
+                new AzureSecretStringCredentials(CredentialsScope.GLOBAL, "id", "", () -> Secret.fromString("value")), List.of(), "id")));
 
         assertThrows(IllegalStateException.class, () -> FAILING.reload("key", old));
     }

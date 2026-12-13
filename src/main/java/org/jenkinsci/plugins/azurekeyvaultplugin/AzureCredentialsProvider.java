@@ -31,6 +31,7 @@ import org.jenkinsci.plugins.azurekeyvaultplugin.provider.BaseAzureKeyVaultCrede
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.FolderScope;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.KeyVaultCredentialsLoader;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.VaultCredential;
+import org.jenkinsci.plugins.azurekeyvaultplugin.provider.VaultIndex;
 import org.kohsuke.accmod.Restricted;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
 import org.springframework.security.core.Authentication;
@@ -53,7 +54,7 @@ public class AzureCredentialsProvider extends BaseAzureKeyVaultCredentialsProvid
 
     private final AzureCredentialsStore store = new AzureCredentialsStore(this);
 
-    private final LoadingCache<String, List<VaultCredential>> cache = newCacheBuilder(1L)
+    private final LoadingCache<String, VaultIndex> cache = newCacheBuilder(1L)
             .build(credentialsLoader(key -> fetchCredentials()));
 
     public void refreshCredentials() {
@@ -86,7 +87,8 @@ public class AzureCredentialsProvider extends BaseAzureKeyVaultCredentialsProvid
             String id, Class<C> type, ModelObject context, Authentication authentication) {
         if (ACL.SYSTEM2.equals(authentication) && isLookupSupported(type)) {
             try {
-                IdCredentials credential = visibleIn(context).get(id);
+                IdCredentials credential = FolderScope.resolve(
+                        cache.get(CACHE_KEY).candidates(id), FolderScope.contextPath(context), context instanceof Jenkins);
                 if (credential == null) {
                     return null;
                 }
@@ -130,7 +132,9 @@ public class AzureCredentialsProvider extends BaseAzureKeyVaultCredentialsProvid
         if (ACL.SYSTEM2.equals(authentication) && isLookupSupported(type)) {
             final ArrayList<C> list = new ArrayList<>();
             try {
-                for (IdCredentials credential : visibleIn(context).values()) {
+                Map<String, IdCredentials> visible = FolderScope.visibleIn(
+                        cache.get(CACHE_KEY), FolderScope.contextPath(context), context instanceof Jenkins);
+                for (IdCredentials credential : visible.values()) {
                     if (type.isAssignableFrom(credential.getClass())) {
                         list.add(type.cast(credential));
                     } else {
@@ -145,10 +149,6 @@ public class AzureCredentialsProvider extends BaseAzureKeyVaultCredentialsProvid
         }
 
         return Collections.emptyList();
-    }
-
-    private Map<String, IdCredentials> visibleIn(@Nullable ModelObject context) {
-        return FolderScope.visibleIn(cache.get(CACHE_KEY), FolderScope.contextPath(context), context instanceof Jenkins);
     }
 
     private static List<VaultCredential> fetchCredentials() {
@@ -174,11 +174,12 @@ public class AzureCredentialsProvider extends BaseAzureKeyVaultCredentialsProvid
      */
     @NonNull
     List<IdCredentials> getCredentialsTaggedFor(@NonNull Item folder) {
-        List<VaultCredential> all = cache.get(CACHE_KEY);
-        Map<String, IdCredentials> visible = FolderScope.visibleIn(all, FolderScope.contextPath(folder), false);
-        return all.stream()
+        VaultIndex vault = cache.get(CACHE_KEY);
+        String contextPath = FolderScope.contextPath(folder);
+        return vault.all().stream()
                 .filter(candidate -> candidate.folders().contains(folder.getFullName())
-                        && visible.get(candidate.credential().getId()) == candidate.credential())
+                        && FolderScope.resolve(vault.candidates(candidate.credential().getId()), contextPath, false)
+                                == candidate.credential())
                 .map(VaultCredential::credential)
                 .toList();
     }

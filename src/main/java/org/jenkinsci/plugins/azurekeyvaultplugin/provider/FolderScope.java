@@ -8,7 +8,7 @@ import hudson.model.Item;
 import hudson.model.ItemGroup;
 import hudson.model.ModelObject;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
@@ -86,19 +86,41 @@ public final class FolderScope {
      */
     @NonNull
     public static Map<String, IdCredentials> visibleIn(
-            @NonNull List<VaultCredential> all, @CheckForNull String contextPath, boolean includeSystem) {
-        Map<String, Match> chosen = new HashMap<>();
-        for (VaultCredential candidate : all) {
-            if (!includeSystem && candidate.credential().getScope() == CredentialsScope.SYSTEM) {
-                continue;
-            }
-            int length = matchLength(candidate.folders(), contextPath);
-            if (length != NOT_VISIBLE) {
-                chosen.merge(candidate.credential().getId(), new Match(length, candidate), FolderScope::moreSpecific);
+            @NonNull VaultIndex vault, @CheckForNull String contextPath, boolean includeSystem) {
+        Map<String, IdCredentials> visible = new LinkedHashMap<>();
+        for (String id : vault.ids()) {
+            IdCredentials credential = resolve(vault.candidates(id), contextPath, includeSystem);
+            if (credential != null) {
+                visible.put(id, credential);
             }
         }
-        return chosen.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().credential().credential()));
+        return visible;
+    }
+
+    /**
+     * @param candidates the credentials with that ID in listing order, see {@link VaultIndex#candidates}
+     * @return the credential visible in the context, {@code null} if none is
+     */
+    @CheckForNull
+    public static IdCredentials resolve(
+            @NonNull List<VaultCredential> candidates, @CheckForNull String contextPath, boolean includeSystem) {
+        Match chosen = null;
+        for (VaultCredential candidate : candidates) {
+            Match match = matchOf(candidate, contextPath, includeSystem);
+            if (match != null) {
+                chosen = chosen == null ? match : moreSpecific(chosen, match);
+            }
+        }
+        return chosen == null ? null : chosen.credential().credential();
+    }
+
+    @CheckForNull
+    private static Match matchOf(VaultCredential candidate, @CheckForNull String contextPath, boolean includeSystem) {
+        if (!includeSystem && candidate.credential().getScope() == CredentialsScope.SYSTEM) {
+            return null;
+        }
+        int length = matchLength(candidate.folders(), contextPath);
+        return length == NOT_VISIBLE ? null : new Match(length, candidate);
     }
 
     /**
@@ -164,7 +186,7 @@ public final class FolderScope {
     }
 
     /**
-     * @param a the match from earlier in the list, as {@link Map#merge} passes the existing value first
+     * @param a the match that is earlier in listing order
      */
     private static Match moreSpecific(Match a, Match b) {
         if (a.length() != b.length()) {

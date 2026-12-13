@@ -25,6 +25,7 @@ import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.sameInstance;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FolderScopeTest {
@@ -61,22 +62,22 @@ class FolderScopeTest {
 
         assertThat(valueIn(all, "team-a", "id"), is("secret"));
         assertThat(valueIn(all, "team-a/sub", "id"), is("secret"));
-        assertThat(FolderScope.visibleIn(all, "team-b", false), anEmptyMap());
+        assertThat(FolderScope.visibleIn(VaultIndex.of(all), "team-b", false), anEmptyMap());
     }
 
     @Test
     void folderPrefixIsNotAMatch() {
         List<VaultCredential> all = List.of(scoped("id", "secret", "team-a"));
 
-        assertThat(FolderScope.visibleIn(all, "team-ab", false), anEmptyMap());
-        assertThat(FolderScope.visibleIn(all, "team-ab/job", false), anEmptyMap());
+        assertThat(FolderScope.visibleIn(VaultIndex.of(all), "team-ab", false), anEmptyMap());
+        assertThat(FolderScope.visibleIn(VaultIndex.of(all), "team-ab/job", false), anEmptyMap());
     }
 
     @Test
     void rootSeesOnlyGlobalSecrets() {
         List<VaultCredential> all = List.of(global("global", "g"), scoped("scoped", "s", "team-a"));
 
-        Map<String, IdCredentials> visible = FolderScope.visibleIn(all, null, true);
+        Map<String, IdCredentials> visible = FolderScope.visibleIn(VaultIndex.of(all), null, true);
         assertThat(visible, hasKey("global"));
         assertThat(visible, not(hasKey("scoped")));
     }
@@ -86,7 +87,7 @@ class FolderScopeTest {
         List<VaultCredential> all = List.of(scoped("id", "secret", "team-a", "platform/team-b"));
 
         assertThat(valueIn(all, "platform/team-b/job", "id"), is("secret"));
-        assertThat(FolderScope.visibleIn(all, "platform", false), anEmptyMap());
+        assertThat(FolderScope.visibleIn(VaultIndex.of(all), "platform", false), anEmptyMap());
     }
 
     @Test
@@ -165,8 +166,19 @@ class FolderScopeTest {
                 new AzureSecretStringCredentials(CredentialsScope.SYSTEM, "id", "", () -> Secret.fromString("s")),
                 List.of(), "id");
 
-        assertThat(FolderScope.visibleIn(List.of(system), null, false), anEmptyMap());
-        assertThat(FolderScope.visibleIn(List.of(system), null, true), hasKey("id"));
+        assertThat(FolderScope.visibleIn(VaultIndex.of(List.of(system)), null, false), anEmptyMap());
+        assertThat(FolderScope.visibleIn(VaultIndex.of(List.of(system)), null, true), hasKey("id"));
+    }
+
+    @Test
+    void systemCredentialResolvesAtRootOnlyWhenIncluded() {
+        VaultCredential system = new VaultCredential(
+                new AzureSecretStringCredentials(CredentialsScope.SYSTEM, "id", "", () -> Secret.fromString("s")),
+                List.of(), "id");
+        List<VaultCredential> candidates = VaultIndex.of(List.of(system)).candidates("id");
+
+        assertThat(FolderScope.resolve(candidates, null, true), sameInstance(system.credential()));
+        assertThat(FolderScope.resolve(candidates, null, false), nullValue());
     }
 
     @Test
@@ -199,7 +211,7 @@ class FolderScopeTest {
     }
 
     private static String valueIn(List<VaultCredential> all, String contextPath, String id) {
-        IdCredentials credential = FolderScope.visibleIn(all, contextPath, false).get(id);
+        IdCredentials credential = FolderScope.resolve(VaultIndex.of(all).candidates(id), contextPath, false);
         return ((AzureSecretStringCredentials) credential).getSecret().getPlainText();
     }
 

@@ -44,27 +44,27 @@ public abstract class BaseAzureKeyVaultCredentialsProvider extends CredentialsPr
      *     rather than replacing them with none.</li>
      * </ul>
      */
-    protected static <K> CacheLoader<K, List<VaultCredential>> credentialsLoader(
+    protected static <K> CacheLoader<K, VaultIndex> credentialsLoader(
             Function<K, List<VaultCredential>> fetch) {
         return new CacheLoader<>() {
             @Override
-            public List<VaultCredential> load(@NonNull K key) {
+            public VaultIndex load(@NonNull K key) {
                 try {
                     return fetchChecked(key);
                 } catch (RuntimeException e) {
                     LOG.log(Level.WARNING, "Error retrieving secrets from Azure KeyVault: " + e.getMessage(), e);
-                    return List.of();
+                    return VaultIndex.EMPTY;
                 }
             }
 
             @Override
-            public List<VaultCredential> reload(@NonNull K key, @NonNull List<VaultCredential> oldValue) {
+            public VaultIndex reload(@NonNull K key, @NonNull VaultIndex oldValue) {
                 return fetchChecked(key);
             }
 
-            private List<VaultCredential> fetchChecked(K key) {
-                List<VaultCredential> credentials = List.copyOf(fetch.apply(key));
-                FolderScope.warnAboutTies(credentials);
+            private VaultIndex fetchChecked(K key) {
+                VaultIndex credentials = VaultIndex.of(fetch.apply(key));
+                FolderScope.warnAboutTies(credentials.all());
                 return credentials;
             }
         };

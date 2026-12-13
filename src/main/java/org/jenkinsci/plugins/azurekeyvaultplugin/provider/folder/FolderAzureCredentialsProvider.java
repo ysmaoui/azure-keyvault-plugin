@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.logging.Level;
@@ -43,6 +42,7 @@ import org.jenkinsci.plugins.azurekeyvaultplugin.provider.FolderScope;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.KeyVaultCredentialsLoader;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.ReadOnlyAzureCredentialsStore;
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.VaultCredential;
+import org.jenkinsci.plugins.azurekeyvaultplugin.provider.VaultIndex;
 import org.jenkinsci.plugins.variant.OptionalExtension;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
@@ -74,7 +74,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
     static BiFunction<AzureBaseCredentials, VaultKey, List<VaultCredential>> vaultLoader = (credential, key) ->
             KeyVaultCredentialsLoader.load(createClient(credential, key.keyVaultURL()), key.keyVaultURL());
 
-    private final LoadingCache<VaultKey, List<VaultCredential>> cache = newCacheBuilder(1000L)
+    private final LoadingCache<VaultKey, VaultIndex> cache = newCacheBuilder(1000L)
             .build(credentialsLoader(FolderAzureCredentialsProvider::fetchCredentials));
 
     /**
@@ -124,7 +124,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
         List<C> result = new ArrayList<>();
         Set<String> ids = new HashSet<>();
         for (AbstractFolder<?> folder : foldersOf(itemGroup)) {
-            for (IdCredentials credential : getVaultCredentials(folder, contextPath).values()) {
+            for (IdCredentials credential : FolderScope.visibleIn(vaultOf(folder), contextPath, false).values()) {
                 // nearer folders are visited first, so they win when an ID is defined more than once
                 if (type.isInstance(credential) && ids.add(credential.getId())) {
                     result.add(type.cast(credential));
@@ -158,7 +158,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
 
         String contextPath = FolderScope.contextPath(itemGroup);
         for (AbstractFolder<?> folder : foldersOf(itemGroup)) {
-            IdCredentials credential = getVaultCredentials(folder, contextPath).get(id);
+            IdCredentials credential = FolderScope.resolve(vaultOf(folder).candidates(id), contextPath, false);
             // a definition of another type doesn't hide one further up, matching getCredentialsInItemGroup
             if (type.isInstance(credential)) {
                 return type.cast(credential);
@@ -212,26 +212,24 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
     }
 
     /**
-     * @param contextPath the folder path of the requesting context, see {@link FolderScope#contextPath}
-     * @return the credentials from the vault configured on this folder that the requesting context can use, by ID
+     * @return the credentials of the vault configured on this folder, empty if none is configured or it fails to load
      */
     @NonNull
-    private Map<String, IdCredentials> getVaultCredentials(@NonNull AbstractFolder<?> folder, @CheckForNull String contextPath) {
+    private VaultIndex vaultOf(@NonNull AbstractFolder<?> folder) {
         FolderAzureKeyVaultCredentialsProperty property = folder.getProperties()
                 .get(FolderAzureKeyVaultCredentialsProperty.class);
         if (property == null) {
-            return Collections.emptyMap();
+            return VaultIndex.EMPTY;
         }
         String keyVaultURL = KeyVaultCredentialsLoader.normalizeKeyVaultURL(property.getUrl());
         if (keyVaultURL == null || StringUtils.isBlank(property.getCredentialID())) {
-            return Collections.emptyMap();
+            return VaultIndex.EMPTY;
         }
         try {
-            List<VaultCredential> all = cache.get(new VaultKey(folder.getFullName(), keyVaultURL, property.getCredentialID()));
-            return FolderScope.visibleIn(all, contextPath, false);
+            return cache.get(new VaultKey(folder.getFullName(), keyVaultURL, property.getCredentialID()));
         } catch (RuntimeException e) {
             LOG.log(Level.WARNING, "Error retrieving secrets from Azure KeyVault for folder " + folder.getFullName() + ": " + e.getMessage(), e);
-            return Collections.emptyMap();
+            return VaultIndex.EMPTY;
         }
     }
 
@@ -379,7 +377,7 @@ public class FolderAzureCredentialsProvider extends BaseAzureKeyVaultCredentials
     private static final class FolderAzureCredentialsStore extends ReadOnlyAzureCredentialsStore {
         FolderAzureCredentialsStore(AbstractFolder<?> folder) {
             super(FolderAzureCredentialsProvider.class, folder,
-                    () -> List.copyOf(get().getVaultCredentials(folder, FolderScope.contextPath(folder)).values()),
+                    () -> List.copyOf(FolderScope.visibleIn(get().vaultOf(folder), FolderScope.contextPath(folder), false).values()),
                     "Azure Key Vault");
         }
     }
