@@ -22,11 +22,13 @@ import org.jenkinsci.plugins.azurekeyvaultplugin.provider.KeyVaultCredentialsLoa
 import org.jenkinsci.plugins.azurekeyvaultplugin.provider.VaultCredential;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
@@ -51,6 +53,7 @@ class AzureCredentialsProviderLowkeyVaultTest {
 
     @BeforeAll
     static void startVault() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable(), "Docker is not available");
         lowkeyVault = new GenericContainer<>(DockerImageName.parse("nagyesta/lowkey-vault:7.4.30"))
                 // the default vault is registered for port 8443, relaxed ports let it answer on the mapped port
                 .withEnv("LOWKEY_ARGS", "--LOWKEY_VAULT_RELAXED_PORTS=true")

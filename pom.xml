@@ -158,7 +158,7 @@
       <version>2.0.5</version>
       <scope>test</scope>
       <exclusions>
-        <!-- older than the version from jackson2-api, and missing classes jackson-databind needs -->
+        <!-- older than the version from jackson2-api, and missing classes jackson-databind needs (NoClassDefFoundError JsonSerializeAs) -->
         <exclusion>
           <groupId>com.fasterxml.jackson.core</groupId>
           <artifactId>jackson-annotations</artifactId>
