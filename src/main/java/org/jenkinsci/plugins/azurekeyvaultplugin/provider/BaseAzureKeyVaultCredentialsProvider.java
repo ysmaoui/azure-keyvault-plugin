@@ -50,7 +50,7 @@ public abstract class BaseAzureKeyVaultCredentialsProvider extends CredentialsPr
             @Override
             public VaultIndex load(@NonNull K key) {
                 try {
-                    return VaultIndex.of(fetch.apply(key));
+                    return fetchChecked(key);
                 } catch (RuntimeException e) {
                     LOG.log(Level.WARNING, "Error retrieving secrets from Azure KeyVault: " + e.getMessage(), e);
                     return VaultIndex.EMPTY;
@@ -59,7 +59,13 @@ public abstract class BaseAzureKeyVaultCredentialsProvider extends CredentialsPr
 
             @Override
             public VaultIndex reload(@NonNull K key, @NonNull VaultIndex oldValue) {
-                return VaultIndex.of(fetch.apply(key));
+                return fetchChecked(key);
+            }
+
+            private VaultIndex fetchChecked(K key) {
+                VaultIndex credentials = VaultIndex.of(fetch.apply(key));
+                FolderScope.warnAboutTies(credentials);
+                return credentials;
             }
         };
     }
