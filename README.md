@@ -570,7 +570,7 @@ az keyvault secret set --vault-name my-vault \
 
 Add the tag `jenkins-folder` to a secret in the global vault to make it visible only to items in the listed folders and their sub-folders.
 Secrets without this tag stay visible everywhere.
-Jobs at the root level never see a secret with this tag, and no credentials page lists it.
+Jobs at the root level and the root credentials page never see a secret with this tag.
 In a folder-level vault, this tag does not limit which items can use the secret as a credential, for example with `withCredentials`.
 
 ```bash
@@ -597,6 +597,8 @@ So one Jenkinsfile can use the same credential ID in every folder and get a diff
 If two tagged secrets with the same ID match at the same folder level, the plugin uses the one with the lowest secret name and logs a warning:
 `Secrets <name1> and <name2> both provide credential ID <id> at the same folder level, using <name1>`.
 For untagged secrets with the same ID, the last secret that Key Vault lists wins, and the plugin logs no warning.
+
+The credentials page of a folder lists the secrets tagged for that folder in the store *Azure Key Vault (global vault)*. Users need the *View* credentials permission on the folder. Secrets tagged for a parent folder show in the store of that parent folder.
 
 When Jenkins fetches a secret value, it compares the `jenkins-folder` tag of the newest version with the tag it has cached. If they differ, Jenkins refuses to return the value until the cache refreshes. This also happens when you add a folder to the tag.
 The cache refreshes every 10 minutes, or at once with *Reload cache*.

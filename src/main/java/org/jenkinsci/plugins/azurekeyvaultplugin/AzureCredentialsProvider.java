@@ -171,8 +171,30 @@ public class AzureCredentialsProvider extends BaseAzureKeyVaultCredentialsProvid
         return credentials;
     }
 
+    /**
+     * @return the credentials that win in the folder and whose secrets list the folder itself in their tag, so a
+     * secret shows on the page of the folder it is tagged with, not on the pages of its sub-folders
+     */
+    @NonNull
+    List<IdCredentials> getCredentialsTaggedFor(@NonNull Item folder) {
+        VaultIndex vault = cache.get(CACHE_KEY);
+        String contextPath = FolderScope.contextPath(folder);
+        return vault.all().stream()
+                .filter(candidate -> candidate.folders().contains(folder.getFullName())
+                        && FolderScope.resolve(vault.candidates(candidate.credential().getId()), contextPath, false)
+                                == candidate.credential())
+                .map(VaultCredential::credential)
+                .toList();
+    }
+
     @Override
     public CredentialsStore getStore(ModelObject object) {
-        return object == Jenkins.get() ? store : null;
+        if (object == Jenkins.get()) {
+            return store;
+        }
+        if (object instanceof ItemGroup && object instanceof Item folder && !getCredentialsTaggedFor(folder).isEmpty()) {
+            return new AzureFolderCredentialsStore(this, folder);
+        }
+        return null;
     }
 }
